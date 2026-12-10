@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+*.pth
+*.pt
+*.ckpt
+data/
+datasets/
+work_dirs/
