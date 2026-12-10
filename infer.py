@@ -10,6 +10,39 @@ import torch
 DEFAULT_CONFIG = Path(__file__).resolve().parent / "configs" / "ecesformer_mit_b5.py"
 
 
+def build_model(config_path, device, checkpoint=None, *, test_scale=None):
+    from mmengine.config import Config
+    from mmseg.apis import init_model
+
+    if device == "cuda" and not torch.cuda.is_available():
+        raise ValueError("CUDA is unavailable")
+    config = Config.fromfile(str(config_path))
+    if test_scale is not None:
+        config.test_pipeline[1].scale = test_scale
+    model = init_model(config, checkpoint=None, device=device)
+    if checkpoint is not None:
+        weights = torch.load(checkpoint, map_location="cpu", weights_only=True)
+        model.load_state_dict(weights.get("state_dict", weights), strict=True)
+    return model
+
+
+def read_image(path):
+    with Image.open(path) as source:
+        rgb = ImageOps.exif_transpose(source).convert("RGB")
+        return np.asarray(rgb)[:, :, ::-1].copy()  # MMSegmentation expects BGR.
+
+
+@torch.inference_mode()
+def predict_mask(model, image):
+    from mmseg.apis import inference_model
+
+    prediction = inference_model(model, image)
+    mask = prediction.pred_sem_seg.data.squeeze(0).cpu().numpy()
+    if mask.shape != image.shape[:2] or not np.all((mask == 0) | (mask == 1)):
+        raise RuntimeError(f"Expected a binary mask covering {image.shape[:2]}, got {mask.shape}")
+    return mask
+
+
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -29,43 +62,28 @@ def parse_args():
             parser.error("--output must differ from the input image and checkpoint")
     elif args.checkpoint or args.output:
         parser.error("--checkpoint and --output require --image")
-    if args.device == "cuda" and not torch.cuda.is_available():
-        parser.error("CUDA is unavailable")
     return args
 
 
 def main():
     args = parse_args()
-    from mmengine.config import Config
-    from mmseg.apis import inference_model, init_model
-
-    config = Config.fromfile(str(args.config))
     if args.smoke_test:
         torch.manual_seed(0)
         torch.set_num_threads(2)
-        config.test_pipeline[1].scale = (96, 96)
         image = np.full((43, 87, 3), 255, dtype=np.uint8)
         image[10::9, 7:-7] = 0
+        model = build_model(args.config, args.device, test_scale=(96, 96))
     else:
-        with Image.open(args.image) as source:
-            rgb = ImageOps.exif_transpose(source).convert("RGB")
-            image = np.asarray(rgb)[:, :, ::-1].copy()  # MMSegmentation expects BGR.
+        image = read_image(args.image)
+        model = build_model(args.config, args.device, args.checkpoint)
 
-    model = init_model(config, checkpoint=None, device=args.device)
-    if args.checkpoint:
-        weights = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
-        model.load_state_dict(weights.get("state_dict", weights), strict=True)
-    with torch.inference_mode():
-        prediction = inference_model(model, image)
-    mask = prediction.pred_sem_seg.data.squeeze(0).cpu().numpy()
-    if mask.shape != image.shape[:2] or not np.all((mask == 0) | (mask == 1)):
-        raise RuntimeError(f"Expected a binary mask covering {image.shape[:2]}, got {mask.shape}")
+    mask = predict_mask(model, image)
     if args.smoke_test:
         print(f"Four-stage forward pass OK. Mask shape: {mask.shape}. Random initialization.")
     else:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         Image.fromarray(mask.astype(np.uint8) * 255).save(args.output)
-        print(f"Saved {mask.shape[1]} × {mask.shape[0]} mask to {args.output}")
+        print(f"Saved {mask.shape[1]} x {mask.shape[0]} mask to {args.output}")
 
 
 if __name__ == "__main__":

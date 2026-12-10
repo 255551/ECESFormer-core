@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="340" viewBox="0 0 1020 340" role="img" aria-labelledby="title">
+  <title id="title">ECESFormer four-stage architecture for text-line foreground segmentation</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#47566c"/>
+    </marker>
+    <style>
+      text {font-family: Arial, sans-serif; fill: #101f36; text-anchor: middle}
+      .heading {font-size: 17px; font-weight: bold}
+      .label {font-size: 15px; font-weight: bold}
+      .detail {font-size: 13px}
+      .node {fill: #fff; stroke: #8c9bb0; stroke-width: 1.25}
+      .stage {fill: #e8f1fc; stroke: #496e9b; stroke-width: 1.25}
+      .decoder {fill: #e8f5ed; stroke: #487a64; stroke-width: 1.25}
+      .panel {fill: #f5f7fa; stroke: #d8e0eb}
+      .path {fill: none; stroke: #47566c; stroke-width: 1.4; marker-end: url(#arrow)}
+      .skip {stroke-dasharray: 5 4}
+    </style>
+  </defs>
+  <rect width="1020" height="340" rx="14" fill="#fff"/>
+  <rect x="133" y="18" width="862" height="142" rx="12" class="panel"/>
+  <text x="564" y="44" class="heading">MiT-B5 encoder</text>
+  <rect x="18" y="78" width="102" height="49" rx="8" class="node"/>
+  <text x="69" y="106" class="label">Input image</text>
+  <g>
+    <rect x="153" y="64" width="180" height="76" rx="8" class="stage"/>
+    <text x="243" y="87" class="label">Stage 1 · 64 channels</text>
+    <text x="243" y="108" class="detail">3 Transformer blocks</text>
+    <text x="243" y="127" class="detail">EGA → BiMamba</text>
+    <rect x="367" y="64" width="180" height="76" rx="8" class="stage"/>
+    <text x="457" y="87" class="label">Stage 2 · 128 channels</text>
+    <text x="457" y="108" class="detail">6 Transformer blocks</text>
+    <text x="457" y="127" class="detail">EGA → BiMamba</text>
+    <rect x="581" y="64" width="180" height="76" rx="8" class="stage"/>
+    <text x="671" y="87" class="label">Stage 3 · 320 channels</text>
+    <text x="671" y="108" class="detail">40 Transformer blocks</text>
+    <text x="671" y="127" class="detail">EGA → BiMamba</text>
+    <rect x="795" y="64" width="180" height="76" rx="8" class="stage"/>
+    <text x="885" y="87" class="label">Stage 4 · 512 channels</text>
+    <text x="885" y="108" class="detail">3 Transformer blocks</text>
+    <text x="885" y="127" class="detail">EGA → BiMamba</text>
+  </g>
+  <path d="M120 102 H152" class="path"/>
+  <path d="M333 102 H366" class="path"/>
+  <path d="M547 102 H580" class="path"/>
+  <path d="M761 102 H794" class="path"/>
+  <rect x="133" y="187" width="862" height="133" rx="12" class="panel"/>
+  <text x="888" y="213" class="heading">Multi-scale decoder</text>
+  <rect x="153" y="239" width="180" height="53" rx="8" class="decoder"/>
+  <text x="243" y="261" class="label">MSE</text>
+  <text x="243" y="280" class="detail">Finest-scale feature</text>
+  <rect x="367" y="239" width="180" height="53" rx="8" class="decoder"/>
+  <text x="457" y="261" class="label">Progressive CGA</text>
+  <text x="457" y="280" class="detail">Align and fuse stages</text>
+  <rect x="581" y="239" width="180" height="53" rx="8" class="decoder"/>
+  <text x="671" y="261" class="label">Prediction head</text>
+  <text x="671" y="280" class="detail">Concatenate and classify</text>
+  <rect x="795" y="239" width="180" height="53" rx="8" class="node"/>
+  <text x="885" y="261" class="label">Binary mask</text>
+  <text x="885" y="280" class="detail">Text-line foreground</text>
+  <path d="M243 140 V238" class="path"/>
+  <path d="M333 267 H366" class="path"/>
+  <path d="M547 267 H580" class="path"/>
+  <path d="M761 267 H794" class="path"/>
+  <path d="M243 292 V305 H671 V293" class="path"/>
+  <path d="M457 140 V238" class="path skip"/>
+  <path d="M671 140 V174 H500 V238" class="path skip"/>
+  <path d="M885 140 V181 H523 V238" class="path skip"/>
+</svg>

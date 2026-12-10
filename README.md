@@ -1,64 +1,98 @@
 # ECESFormer
 
-ECESFormer 面向傣文贝叶经图像的文本行前景分割。仓库提供 EGA、BiMamba、MSE 和 CGA 的 PyTorch 实现，以及与论文架构图对应的四阶段 MiT-B5 接入示例。
+**融合语义与边缘信息的傣文贝叶经文本行前景分割方法**
 
-~~~mermaid
-flowchart LR
-    Input["输入图像"] --> Encoder["MiT-B5 四阶段编码器<br/>各阶段末接入 EGA → BiMamba"]
-    Encoder --> MSE["最高分辨率特征 → MSE"]
-    Encoder --> Proj["其余三层特征 → 投影并对齐"]
-    MSE --> CGA["逐级 CGA 融合"]
-    Proj --> CGA
-    MSE --> Head["拼接 → 分类头"]
-    CGA --> Head
-    Head --> Mask["文本行前景掩膜"]
+ECESFormer 面向傣文贝叶经图像中的文本行前景与背景分割。四阶段 MiT-B5 编码器在各阶段末依次接入 EGA 和 BiMamba。解码器用 MSE 增强最高分辨率的特征，并用 CGA 逐级融合不同层级的特征。
+
+<p align="center">
+  <img src="assets/ecesformer-architecture.svg" width="960" alt="ECESFormer architecture with four augmented MiT stages, multi-scale enhancement, progressive CGA fusion, and a binary prediction head">
+</p>
+
+## 项目目录
+
+~~~text
+ECESFormer-core/
+├── assets/ecesformer-architecture.svg   # 四阶段模型结构示意图
+├── configs/ecesformer_mit_b5.py         # 模型配置和推理预处理
+├── models/ecesformer.py                  # 编码器和解码器接入
+├── ecesformer_core.py                    # EGA、BiMamba、MSE 和 CGA 核心算子
+├── ecesformer_model.py                   # 已发布导入路径的兼容入口
+├── demo.py                             # 核心模块的 CPU 示例
+├── infer.py                            # 整网前向检查和单图推理
+├── test.py                             # 本地测试集的批量评估
+├── requirements.txt                   # 核心模块依赖
+└── requirements-model.txt              # 整网运行与评估依赖
 ~~~
 
-| 模块 | 在网络中的位置 | 主要操作 |
-| --- | --- | --- |
-| EGA | 每个编码阶段的 Transformer 块之后 | 融合背景、边界和高频引导信息 |
-| BiMamba | 每个 EGA 之后 | 将特征按行优先展平，通过正、反向逐通道卷积与门控混合后还原空间布局 |
-| MSE | 解码器最高分辨率的投影特征 | 用膨胀率为 1、2、4 的三路分组卷积提取多尺度特征 |
-| CGA | 解码器相邻层级的融合位置 | 用空间、通道和像素注意力对已对齐的特征进行加权融合 |
+## 环境配置
 
-## 运行核心模块
-
-在 Python 3.11 环境中执行以下命令。示例用随机张量在 CPU 上验证四个模块的输入与输出。
+推荐使用 Python 3.11。单独运行四个模块只需要基础依赖。
 
 ~~~sh
 python -m pip install -r requirements.txt
 python demo.py
 ~~~
 
-## 运行四阶段模型
-
-整网接入依赖 MMSegmentation 1.2.2、MMEngine 0.10.7 和 **完整的 MMCV 2.1.0**。请按 PyTorch 版本和系统选择 [MMCV 安装方式](https://mmcv.readthedocs.io/en/latest/get_started/installation.html)。以下是 PyTorch 2.1.2 + CUDA 11.8 的安装示例。CPU 环境可参照 [MMSegmentation 安装说明](https://mmsegmentation.readthedocs.io/en/latest/get_started.html#install-on-cpu-only-platforms) 安装对应的完整 MMCV。
+整网使用 MMSegmentation 1.2.2、MMEngine 0.10.7 和完整的 MMCV 2.1.0。以下安装命令对应 PyTorch 2.1.2 + CUDA 11.8。其他环境可参考 [MMCV 安装说明](https://mmcv.readthedocs.io/en/latest/get_started/installation.html)，选择与 PyTorch、CUDA 和操作系统匹配的完整版本。
 
 ~~~sh
 python -m pip install torch==2.1.2 torchvision==0.16.2 --index-url https://download.pytorch.org/whl/cu118
 python -m pip install -r requirements-model.txt
 python -m pip install --only-binary mmcv mmcv==2.1.0 -f https://download.openmmlab.com/mmcv/dist/cu118/torch2.1.0/index.html
+~~~
+
+## 数据集与权重
+
+DLLS2025-4 用于傣文贝叶经文本行的像素级二分类。使用自备数据时，可按如下方式组织本地文件。图像和掩膜按文件名匹配，例如 input.png 对应同名掩膜 input.png。掩膜须为单通道 PNG，像素值为 0/1 或 0/255，其中 0 表示背景。
+
+~~~text
+data/DLLS2025-4/
+├── images/test/
+└── masks/test/
+weights/
+└── ecesformer_mit_b5.pth
+~~~
+
+数据集、标注和训练权重由作者单独管理。仓库中的四阶段配置用于模型接入和运行示例。单图推理与批量评估需要使用者提供同一配置下训练得到的 PyTorch state_dict，或者含 state_dict 的检查点。
+
+## 模型配置与运行
+
+[MiT-B5 配置](configs/ecesformer_mit_b5.py)中的各阶段输出宽度为 64、128、320、512，Transformer 块数为 3、6、40、3。双向逐通道卷积核宽为 7。MSE 的三条分支采用 1、2、4 的膨胀率。接入自建 MMSegmentation 工程时，可沿用配置中的模型定义并添加自己的训练数据加载、调度与优化器设置。
+
+快速检查使用合成图像与随机初始化权重，验证整网可输出与原图尺寸一致的二值掩膜。
+
+~~~sh
 python infer.py --smoke-test --device cpu
 ~~~
 
-整网检查使用一幅合成图像和随机初始化，验证输出能恢复为输入图像大小。四阶段通道数为 64、128、320 和 512，Transformer 块数为 3、6、40 和 3，每个阶段结束后接入一组 EGA 和 BiMamba。模型和预处理参数见 [MiT-B5 配置](configs/ecesformer_mit_b5.py)。
+## 推理与评估
 
-如果已有该配置训练得到的权重，可运行单图推理。权重应为 PyTorch state_dict 或包含 state_dict 的检查点。输出为单通道 PNG，背景为 0，文本行前景为 255。
+用自备权重导出单图预测。输出为单通道 PNG，前景像素值为 255，背景为 0。
 
 ~~~sh
-python infer.py --image input.png --checkpoint model.pth --output outputs/mask.png --device cuda
+python infer.py --image data/DLLS2025-4/images/test/input.png --checkpoint weights/ecesformer_mit_b5.pth --output outputs/mask.png --device cuda
 ~~~
 
-## 发布内容
+批量评估以文本行前景为正类。脚本先对整个测试集累加 TP、TN、FP 和 FN，再计算前景 IoU、Dice 和像素 Acc。
 
-| 文件 | 用途 |
-| --- | --- |
-| [ecesformer_core.py](ecesformer_core.py) | 四个核心模块及辅助算子 |
-| [ecesformer_model.py](ecesformer_model.py) | MiT 编码器和解码器接入 |
-| [configs/ecesformer_mit_b5.py](configs/ecesformer_mit_b5.py) | 四阶段模型与推理预处理 |
-| [demo.py](demo.py) | 核心模块的 CPU 前向示例 |
-| [infer.py](infer.py) | 整网检查和单图掩膜导出 |
+~~~sh
+python test.py --images data/DLLS2025-4/images/test --masks data/DLLS2025-4/masks/test --checkpoint weights/ecesformer_mit_b5.pth --output outputs/dlls2025-4.json --device cuda
+~~~
 
-核心算子取自归档复现实现，整网配置用于展示四阶段扩展结构。论文实验指标对应其各自的评估记录。此仓库发布方法核心与接入示例，DLLS2025-4 图像及标注、训练权重和完整训练工程由作者单独管理。
+如使用 CPU，将命令中的设备设为 cpu。
 
-代码采用 [Apache License 2.0](LICENSE)。架构接入使用 [MMSegmentation](https://github.com/open-mmlab/mmsegmentation) 的 MiT 和 SegFormer 基础组件。
+## 输出文件
+
+~~~text
+outputs/
+├── mask.png          # 单图的原尺寸二值掩膜
+└── dlls2025-4.json   # 样本数、汇总像素计数和三项指标
+~~~
+
+批量评估结果文件中的三个指标均以百分比表示。指标分母为零时对应值为 null。
+
+## 引用与许可
+
+使用本仓库的实现时，可引用论文题名《融合语义与边缘信息的傣文贝叶经文本行前景分割方法》，并注明所用的[代码版本](https://github.com/255551/ECESFormer-core/commits/main/)。
+
+代码采用 [Apache License 2.0](LICENSE)。整网接入基于 [MMSegmentation](https://github.com/open-mmlab/mmsegmentation) 的 MiT 与 SegFormer 基础组件。

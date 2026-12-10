@@ -1,6 +1,6 @@
 """Four-stage MiT-B5 configuration for binary text-line segmentation."""
 
-custom_imports = dict(imports=["ecesformer_model"], allow_failed_imports=False)
+custom_imports = dict(imports=["models.ecesformer"], allow_failed_imports=False)
 default_scope = "mmseg"
 
 model = dict(
