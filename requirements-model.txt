@@ -1,0 +1,6 @@
+-r requirements.txt
+ftfy==6.3.1
+mmengine==0.10.7
+mmsegmentation==1.2.2
+opencv-python<4.12
+Pillow

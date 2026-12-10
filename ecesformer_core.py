@@ -5,11 +5,13 @@ from torch import nn
 from torch.nn import functional as F
 
 def laplace(image, kernel):
-    low = F.conv2d(F.pad(image, (2, 2, 2, 2), mode="reflect"), kernel)
+    # Reflection padding needs an axis longer than the Gaussian padding.
+    padding_mode = "reflect" if min(image.shape[-2:]) > 2 else "replicate"
+    low = F.conv2d(F.pad(image, (2, 2, 2, 2), mode=padding_mode), kernel)
     low = low[:, :, ::2, ::2]
     up = torch.stack((low, torch.zeros_like(low)), dim=-1).flatten(-2)
     up = torch.stack((up, torch.zeros_like(up)), dim=-2).flatten(-3, -2)
-    smooth = F.conv2d(F.pad(up, (2, 2, 2, 2), mode="reflect"), 4 * kernel)
+    smooth = F.conv2d(F.pad(up, (2, 2, 2, 2), mode=padding_mode), 4 * kernel)
     return image - smooth[:, :, :image.shape[2], :image.shape[3]]
 
 
